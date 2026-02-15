@@ -55,17 +55,19 @@ pub enum TokenKind {
     SelfType, // self
     Break,
     Continue,
-    Match, // match keyword for pattern matching
-    Ref,   // ref keyword for ref bindings
-    As,    // as keyword for type casting
-    Move,  // move keyword for closure captures
+    Match,  // match keyword for pattern matching
+    Ref,    // ref keyword for ref bindings
+    As,     // as keyword for type casting
+    Move,   // move keyword for closure captures
+    Public, // public keyword for module exports
+    TypeOf, // typeof keyword for type introspection
 
     // Types
     TypeInt,
     TypeFloat,
     TypeBool,
     TypeString,
-    TypeList,
+    TypeLinkedList,
     TypeObject,
 
     // Interpolated string: segments of (is_expr, content)
@@ -148,11 +150,13 @@ impl TokenKind {
             "ref" => Some(TokenKind::Ref),
             "as" => Some(TokenKind::As),
             "move" => Some(TokenKind::Move),
+            "public" => Some(TokenKind::Public),
+            "typeof" => Some(TokenKind::TypeOf),
             "Int" => Some(TokenKind::TypeInt),
             "Float" => Some(TokenKind::TypeFloat),
             "Bool" => Some(TokenKind::TypeBool),
             "String" => Some(TokenKind::TypeString),
-            "List" => Some(TokenKind::TypeList),
+            "LinkedList" => Some(TokenKind::TypeLinkedList),
             "Object" => Some(TokenKind::TypeObject),
             _ => None,
         }
@@ -202,11 +206,13 @@ impl fmt::Display for TokenKind {
             TokenKind::Ref => write!(f, "ref"),
             TokenKind::As => write!(f, "as"),
             TokenKind::Move => write!(f, "move"),
+            TokenKind::Public => write!(f, "public"),
+            TokenKind::TypeOf => write!(f, "typeof"),
             TokenKind::TypeInt => write!(f, "Int"),
             TokenKind::TypeFloat => write!(f, "Float"),
             TokenKind::TypeBool => write!(f, "Bool"),
             TokenKind::TypeString => write!(f, "String"),
-            TokenKind::TypeList => write!(f, "List"),
+            TokenKind::TypeLinkedList => write!(f, "LinkedList"),
             TokenKind::TypeObject => write!(f, "Object"),
             TokenKind::Plus => write!(f, "+"),
             TokenKind::Minus => write!(f, "-"),

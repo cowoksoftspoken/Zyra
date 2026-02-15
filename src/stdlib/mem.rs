@@ -18,9 +18,14 @@ pub fn size_of_value(value: &Value) -> i64 {
         Value::Int(_) | Value::I64(_) => 8,
         Value::Float(_) | Value::F64(_) => 8,
         Value::String(s) => s.len() as i64,
-        Value::Array(arr) | Value::Vec(arr) | Value::List(arr) => {
+        Value::Array(arr) | Value::Vec(arr) => {
             let base = mem::size_of::<Vec<Value>>() as i64;
             let elements: i64 = arr.iter().map(|v| size_of_value(v)).sum();
+            base + elements
+        }
+        Value::LinkedList(ll) => {
+            let base = 16i64; // approximate
+            let elements: i64 = ll.iter().map(|v| size_of_value(v)).sum();
             base + elements
         }
         Value::Object(map) => {
@@ -46,7 +51,9 @@ pub fn type_name(value: &Value) -> String {
         Value::Int(_) | Value::I64(_) => "Int".to_string(),
         Value::Float(_) | Value::F64(_) => "Float".to_string(),
         Value::String(_) => "String".to_string(),
-        Value::Array(_) | Value::Vec(_) | Value::List(_) => "Array".to_string(),
+        Value::Array(_) => "Array".to_string(),
+        Value::Vec(_) => "Vec".to_string(),
+        Value::LinkedList(_) => "LinkedList".to_string(),
         Value::Object(_) => "Object".to_string(),
         Value::Some(_) => "Some".to_string(),
         Value::Ok(_) => "Ok".to_string(),

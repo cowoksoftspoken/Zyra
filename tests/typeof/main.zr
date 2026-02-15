@@ -1,0 +1,37 @@
+// Test typeof() expression — type introspection
+func main() {
+    // Integers
+    let x = 42;
+    println("typeof(42) = " + typeof(x));
+
+    // Floats
+    let f = 3.14;
+    println("typeof(3.14) = " + typeof(f));
+
+    // Bool
+    let b = true;
+    println("typeof(true) = " + typeof(b));
+
+    // String
+    let s = "hello";
+    println("typeof(hello) = " + typeof(s));
+
+    // Array
+    let arr = [1, 2, 3];
+    println("typeof([1,2,3]) = " + typeof(arr));
+
+    // Vec
+    let v = vec[1, 2, 3];
+    println("typeof(vec[1,2,3]) = " + typeof(v));
+
+    // LinkedList
+    let ll = list[1, 2, 3];
+    println("typeof(list[1,2,3]) = " + typeof(ll));
+
+    // Inline typeof on literal
+    println("typeof(inline 99) = " + typeof(99));
+    println("typeof(inline true) = " + typeof(true));
+    println("typeof(inline str) = " + typeof("test"));
+
+    println("typeof: ALL TESTS PASSED");
+}

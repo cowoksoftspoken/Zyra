@@ -1,0 +1,14 @@
+[project]
+name = "public_keyword"
+version = "0.1.0"
+edition = "2025"
+zyra = ">=1.0.0"
+description = "Public keyword visibility test"
+authors = "-"
+license = ["MIT"]
+
+[dependencies]
+
+[build]
+main = "main.zr"
+output = "./"

@@ -1,0 +1,23 @@
+// Test collection types: Array, Vec, LinkedList
+func main() {
+    // 1. Array literal [a, b, c]
+    let arr = [10, 20, 30];
+    println("Array: ${arr}");
+
+    // 2. Vec literal vec[a, b, c]
+    let v = vec[1, 2, 3];
+    println(typeof(arr));
+    println("Vec: ${v}");
+
+    // 3. LinkedList literal list[a, b, c]
+    let ll = list[100, 200, 300];
+    println(typeof(ll));
+    println("LinkedList: ${ll}");
+
+    // 4. Mixed Vec
+    let mixed = vec[1, 2, 3];
+    println(typeof(mixed));
+    println("Mixed Vec: ${mixed}");
+
+    println("collections: ALL TESTS PASSED");
+}

@@ -20,9 +20,10 @@ pub enum Statement {
         span: Span,
     },
 
-    /// Function declaration: func name<'a>(params) -> Type { body }
+    /// Function declaration: [public] func name<'a>(params) -> Type { body }
     Function {
         name: String,
+        is_public: bool,
         lifetimes: Vec<String>,
         params: Vec<Parameter>,
         return_type: Option<Type>,
@@ -74,16 +75,18 @@ pub enum Statement {
     /// Block of statements
     Block(Block),
 
-    /// Struct definition: struct Name { field: Type, ... }
+    /// Struct definition: [public] struct Name { field: Type, ... }
     Struct {
         name: String,
+        is_public: bool,
         fields: Vec<StructField>,
         span: Span,
     },
 
-    /// Enum definition: enum Name { Variant1, Variant2(Type), ... }
+    /// Enum definition: [public] enum Name { Variant1, Variant2(Type), ... }
     Enum {
         name: String,
+        is_public: bool,
         variants: Vec<EnumVariant>,
         span: Span,
     },
@@ -239,6 +242,12 @@ pub enum Expression {
         span: Span,
     },
 
+    /// LinkedList literal: list[a, b, c]
+    LinkedListLiteral {
+        elements: Vec<Expression>,
+        span: Span,
+    },
+
     /// Object literal: { field: value }
     Object {
         fields: Vec<(String, Expression)>,
@@ -310,6 +319,9 @@ pub enum Expression {
         capture_mode: CaptureMode,
         span: Span,
     },
+
+    /// Type introspection: typeof(expr)
+    TypeOf { expr: Box<Expression>, span: Span },
 }
 
 impl Expression {
@@ -329,6 +341,7 @@ impl Expression {
             Expression::Index { span, .. } => *span,
             Expression::List { span, .. } => *span,
             Expression::VecLiteral { span, .. } => *span,
+            Expression::LinkedListLiteral { span, .. } => *span,
             Expression::Object { span, .. } => *span,
             Expression::Reference { span, .. } => *span,
             Expression::Dereference { span, .. } => *span,
@@ -340,6 +353,7 @@ impl Expression {
             Expression::Match { span, .. } => *span,
             Expression::Cast { span, .. } => *span,
             Expression::Closure { span, .. } => *span,
+            Expression::TypeOf { span, .. } => *span,
         }
     }
 }
@@ -502,8 +516,8 @@ pub enum Type {
         elem: Box<Type>,
         size: usize,
     },
-    /// List<T> - legacy alias for Vec
-    List(Box<Type>),
+    /// LinkedList<T> - doubly linked list
+    LinkedList(Box<Type>),
 
     /// Object type (structural)
     Object,
@@ -553,7 +567,7 @@ impl Type {
             // Collections
             Type::Vec(inner) => format!("Vec<{}>", inner.as_str()),
             Type::Array { elem, size } => format!("[{}; {}]", elem.as_str(), size),
-            Type::List(inner) => format!("List<{}>", inner.as_str()),
+            Type::LinkedList(inner) => format!("LinkedList<{}>", inner.as_str()),
 
             Type::Object => "Object".to_string(),
             Type::Named(name) => name.clone(),

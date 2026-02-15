@@ -1,0 +1,23 @@
+// public_keyword/main.zr — Tests public keyword for module exports
+// Imports src::mathlib and uses only public functions
+
+import src::mathlib;
+
+func main() {
+    // Test public functions
+    let sum = mathlib::add(10, 20);
+    println("add(10, 20) = ${sum}");
+
+    let product = mathlib::multiply(3, 7);
+    println("multiply(3, 7) = ${product}");
+
+    let sq = mathlib::square(5);
+    println("square(5) = ${sq}");
+
+    // Note: mathlib::secret_value() is private and should NOT be accessible
+    // from this file. Currently the resolver includes all items (public/private),
+    // so this is a documentation-level restriction until semantic enforcement
+    // is added.
+
+    println("public_keyword: ALL TESTS PASSED");
+}

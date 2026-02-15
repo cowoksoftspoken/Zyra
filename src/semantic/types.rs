@@ -31,6 +31,7 @@ pub enum ZyraType {
         elem: Box<ZyraType>,
         size: usize,
     },
+    LinkedList(Box<ZyraType>),
 
     // Legacy/Complex
     Object(HashMap<String, ZyraType>),
@@ -106,7 +107,9 @@ impl ZyraType {
                 elem: Box::new(Self::from_ast_type(elem)),
                 size: *size,
             },
-            ast::Type::List(inner) => ZyraType::Vec(Box::new(Self::from_ast_type(inner))),
+            ast::Type::LinkedList(inner) => {
+                ZyraType::LinkedList(Box::new(Self::from_ast_type(inner)))
+            }
 
             ast::Type::Object => ZyraType::Object(HashMap::new()),
 
@@ -227,6 +230,7 @@ impl ZyraType {
             ZyraType::String
                 | ZyraType::Vec(_)
                 | ZyraType::Array { .. }
+                | ZyraType::LinkedList(_)
                 | ZyraType::Object(_)
                 | ZyraType::Struct(_)
                 | ZyraType::Enum(_)
@@ -290,6 +294,7 @@ impl ZyraType {
             (ZyraType::Array { elem: a, size: sa }, ZyraType::Array { elem: b, size: sb }) => {
                 sa == sb && a.is_compatible(b)
             }
+            (ZyraType::LinkedList(a), ZyraType::LinkedList(b)) => a.is_compatible(b),
 
             // References
             (ZyraType::Reference { inner: a, .. }, ZyraType::Reference { inner: b, .. }) => {
@@ -401,6 +406,7 @@ impl ZyraType {
 
             ZyraType::Vec(inner) => format!("Vec<{}>", inner.display_name()),
             ZyraType::Array { elem, size } => format!("[{}; {}]", elem.display_name(), size),
+            ZyraType::LinkedList(inner) => format!("LinkedList<{}>", inner.display_name()),
 
             ZyraType::Object(_) => "Object".to_string(),
             ZyraType::Function {
@@ -491,6 +497,7 @@ impl ZyraType {
             (ZyraType::Array { elem: a, size: sa }, ZyraType::Array { elem: b, size: sb }) => {
                 sa == sb && a.is_compatible_strict(b)
             }
+            (ZyraType::LinkedList(a), ZyraType::LinkedList(b)) => a.is_compatible_strict(b),
 
             // References: check mutability and lifetime
             (

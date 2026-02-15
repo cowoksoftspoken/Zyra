@@ -1,0 +1,44 @@
+// scope_collision/main.zr — Tests scope collision fix
+// Variables in sibling scopes (if/else) should not collide
+
+func main() {
+    // Test 1: if/else with same variable name in each branch
+    if true {
+        let x = 1;
+        println("if branch x = ${x}");
+    } else {
+        let x = 2;
+        println("else branch x = ${x}");
+    }
+
+    // Test 2: nested scopes with shadowing
+    let x = 10;
+    if true {
+        let x = 20;
+        println("inner x = ${x}");
+    }
+    println("outer x = ${x}");
+
+    // Test 3: multiple elif branches with same variable in each
+    let score = 85;
+    if score >= 90 {
+        let grade = "A";
+        println(grade);
+    } else if score >= 80 {
+        let grade = "B";
+        println(grade);
+    } else {
+        let grade = "C";
+        println(grade);
+    }
+
+    // Test 4: for loop scopes
+    let mut total = 0;
+    for i in 0..3 {
+        let temp = i * 10;
+        total = total + temp;
+    }
+    println("total = ${total}");
+
+    println("scope_collision: ALL TESTS PASSED");
+}

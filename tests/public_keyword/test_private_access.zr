@@ -1,0 +1,8 @@
+// This should FAIL with VisibilityError
+import src::mathlib;
+
+func main() {
+    // Attempting to call private function
+    let sq = mathlib::internal_square(5);
+    println("${sq}");
+}

@@ -282,7 +282,7 @@ impl Compiler {
         match stmt {
             Statement::Let { name, value, .. } => {
                 self.compile_expression(value)?;
-                self.bytecode.emit(Instruction::StoreVar(name.clone()));
+                self.bytecode.emit(Instruction::DeclareVar(name.clone()));
                 Ok(())
             }
 
@@ -330,8 +330,10 @@ impl Compiler {
                 // Jump to else or end if condition is false
                 let jump_to_else = self.bytecode.emit(Instruction::JumpIfFalse(0));
 
-                // Compile then block
+                // Compile then block (with its own scope)
+                self.bytecode.emit(Instruction::EnterScope);
                 self.compile_block(then_block)?;
+                self.bytecode.emit(Instruction::ExitScope);
 
                 if let Some(else_blk) = else_block {
                     // Jump over else block
@@ -341,8 +343,10 @@ impl Compiler {
                     let else_start = self.bytecode.current_address();
                     self.bytecode.patch_jump(jump_to_else, else_start);
 
-                    // Compile else block
+                    // Compile else block (with its own scope)
+                    self.bytecode.emit(Instruction::EnterScope);
                     self.compile_block(else_blk)?;
+                    self.bytecode.emit(Instruction::ExitScope);
 
                     // Patch jump over else
                     let end = self.bytecode.current_address();
@@ -783,7 +787,7 @@ impl Compiler {
                 for elem in elements {
                     self.compile_expression(elem)?;
                 }
-                self.bytecode.emit(Instruction::MakeList(elements.len()));
+                self.bytecode.emit(Instruction::MakeArray(elements.len()));
                 Ok(())
             }
 
@@ -793,6 +797,22 @@ impl Compiler {
                     self.compile_expression(elem)?;
                 }
                 self.bytecode.emit(Instruction::MakeVec(elements.len()));
+                Ok(())
+            }
+
+            Expression::LinkedListLiteral { elements, .. } => {
+                // LinkedList literal list[a, b, c] - compiles to Value::LinkedList
+                for elem in elements {
+                    self.compile_expression(elem)?;
+                }
+                self.bytecode
+                    .emit(Instruction::MakeLinkedList(elements.len()));
+                Ok(())
+            }
+
+            Expression::TypeOf { expr, .. } => {
+                self.compile_expression(expr)?;
+                self.bytecode.emit(Instruction::TypeOf);
                 Ok(())
             }
 

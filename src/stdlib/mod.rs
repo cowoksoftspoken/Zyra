@@ -399,7 +399,10 @@ impl StdLib {
                 if let Some(value) = args.first() {
                     match value {
                         Value::String(s) => Ok(Some(Value::Int(s.len() as i64))),
-                        Value::List(items) => Ok(Some(Value::Int(items.len() as i64))),
+                        Value::Vec(items) | Value::Array(items) => {
+                            Ok(Some(Value::Int(items.len() as i64)))
+                        }
+                        Value::LinkedList(items) => Ok(Some(Value::Int(items.len() as i64))),
                         _ => Ok(Some(Value::Int(0))),
                     }
                 } else {
@@ -412,7 +415,10 @@ impl StdLib {
                 if let Some(value) = args.first() {
                     match value {
                         Value::String(s) => Ok(Some(Value::Int(s.len() as i64))),
-                        Value::List(items) => Ok(Some(Value::Int(items.len() as i64))),
+                        Value::Vec(items) | Value::Array(items) => {
+                            Ok(Some(Value::Int(items.len() as i64)))
+                        }
+                        Value::LinkedList(items) => Ok(Some(Value::Int(items.len() as i64))),
                         _ => Ok(Some(Value::Int(0))),
                     }
                 } else {

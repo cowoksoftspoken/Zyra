@@ -7,6 +7,7 @@
 //! - References are always safe
 
 use std::collections::HashMap;
+use super::scope::ScopeId;
 
 /// Ownership state of a variable
 #[derive(Debug, Clone, PartialEq)]
@@ -29,16 +30,15 @@ pub struct Binding {
     pub ownership: OwnershipState,
     pub defined_at: usize,
     pub scope_depth: usize,
-    pub scope_id: usize, // Unique scope identifier
+    pub scope_id: ScopeId, // Unique scope identifier
 }
 
 /// Ownership checker tracks variable ownership through scopes
 pub struct OwnershipChecker {
     bindings: HashMap<String, Binding>,
     scope_depth: usize,
-    scope_id: usize,         // Current unique scope ID
-    next_scope_id: usize,    // Counter for generating unique scope IDs
-    scope_stack: Vec<usize>, // Stack of scope IDs for tracking nested scopes
+    current_scope: ScopeId,      // Current scope ID (synced with ScopeStack)
+    scope_stack: Vec<ScopeId>,   // Stack of scope IDs for tracking nested scopes
 }
 
 impl OwnershipChecker {
@@ -46,23 +46,21 @@ impl OwnershipChecker {
         Self {
             bindings: HashMap::new(),
             scope_depth: 0,
-            scope_id: 0,
-            next_scope_id: 1,
-            scope_stack: vec![0], // Root scope
+            current_scope: ScopeId::global(),
+            scope_stack: vec![ScopeId::global()], // Root scope
         }
     }
 
-    /// Enter a new scope with unique ID
-    pub fn enter_scope(&mut self) {
+    /// Enter a new scope with a ScopeId from the unified ScopeStack
+    pub fn enter_scope(&mut self, scope_id: ScopeId) {
         self.scope_depth += 1;
-        self.scope_id = self.next_scope_id;
-        self.next_scope_id += 1;
-        self.scope_stack.push(self.scope_id);
+        self.current_scope = scope_id;
+        self.scope_stack.push(scope_id);
     }
 
     /// Exit current scope, dropping all bindings in this scope
     pub fn exit_scope(&mut self) -> Vec<String> {
-        let current_scope_id = self.scope_id;
+        let current_scope_id = self.current_scope;
         let dropped: Vec<_> = self
             .bindings
             .iter()
@@ -77,14 +75,14 @@ impl OwnershipChecker {
         self.scope_depth -= 1;
         self.scope_stack.pop();
         // Restore previous scope ID
-        self.scope_id = *self.scope_stack.last().unwrap_or(&0);
+        self.current_scope = *self.scope_stack.last().unwrap_or(&ScopeId::global());
         dropped
     }
 
     /// Define a new binding with mangled name for scoped uniqueness
     pub fn define(&mut self, name: &str, mutable: bool, line: usize) -> Result<(), OwnershipError> {
         // Create a scoped key that includes the scope_id for uniqueness
-        let scoped_key = format!("{}@{}", name, self.scope_id);
+        let scoped_key = format!("{}@{}", name, self.current_scope.id());
 
         // Check if the SAME variable already exists in the SAME scope
         if let Some(existing) = self.bindings.get(&scoped_key) {
@@ -106,7 +104,7 @@ impl OwnershipChecker {
                 ownership: OwnershipState::Owned,
                 defined_at: line,
                 scope_depth: self.scope_depth,
-                scope_id: self.scope_id,
+                scope_id: self.current_scope,
             },
         );
 
@@ -117,7 +115,7 @@ impl OwnershipChecker {
     fn find_binding_key(&self, name: &str) -> Option<String> {
         // Search from current scope up to root
         for &scope_id in self.scope_stack.iter().rev() {
-            let scoped_key = format!("{}@{}", name, scope_id);
+            let scoped_key = format!("{}@{}", name, scope_id.id());
             if self.bindings.contains_key(&scoped_key) {
                 return Some(scoped_key);
             }

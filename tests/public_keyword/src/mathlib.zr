@@ -1,0 +1,19 @@
+// mathlib.zr — Module with public and private items
+
+// Private helper — only callable internally
+func internal_square(n: int) -> int {
+    return n * n;
+}
+
+public func add(a: int, b: int) -> int {
+    return a + b;
+}
+
+public func multiply(a: int, b: int) -> int {
+    return a * b;
+}
+
+// Public function that calls the private helper internally
+public func square(x: int) -> int {
+    return internal_square(x);
+}

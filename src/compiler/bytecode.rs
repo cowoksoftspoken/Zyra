@@ -1,5 +1,6 @@
 //! Bytecode definitions for Zyra VM
 
+use std::collections::LinkedList as StdLinkedList;
 use std::fmt;
 
 /// Bytecode instruction set
@@ -11,8 +12,11 @@ pub enum Instruction {
     /// Load a variable's value onto the stack
     LoadVar(String),
 
-    /// Store the top of stack into a variable
+    /// Store the top of stack into a variable (searches outer scopes first)
     StoreVar(String),
+
+    /// Declare a new variable in the innermost scope (for let bindings)
+    DeclareVar(String),
 
     /// Pop the top value from the stack
     Pop,
@@ -63,9 +67,10 @@ pub enum Instruction {
     EndBorrow(String),
 
     // Data structures
-    MakeList(usize),   // Array (fixed size): element count
-    MakeVec(usize),    // Vec (dynamic): element count
-    MakeObject(usize), // field count
+    MakeArray(usize),      // Array (fixed size): element count
+    MakeVec(usize),        // Vec (dynamic): element count
+    MakeLinkedList(usize), // LinkedList (doubly-linked): element count
+    MakeObject(usize),     // field count
     GetField(String),
     SetField(String),
     GetIndex,
@@ -86,6 +91,9 @@ pub enum Instruction {
     Dup,
     /// Check if string contains substring: stack [string, substr] => bool
     StrContains,
+
+    /// Type introspection: pops value, pushes type name as String
+    TypeOf,
 
     // Halt execution
     Halt,
@@ -129,10 +137,12 @@ pub enum Value {
     String(String),
 
     // Collections
-    // Vec is alias for List basically, but let's be explicitly Rust-like
+    /// Vec - dynamic, growable, heterogeneous (mixed types allowed)
     Vec(Vec<Value>),
-    List(Vec<Value>),  // Legacy
-    Array(Vec<Value>), // Fixed size (runtime representation same as Vec)
+    /// LinkedList - proper doubly-linked list
+    LinkedList(StdLinkedList<Value>),
+    /// Array - fixed size (runtime representation same as Vec)
+    Array(Vec<Value>),
 
     Object(std::collections::HashMap<String, Value>),
     Function {
@@ -193,7 +203,7 @@ impl Value {
             Value::Char(_) => "char",
             Value::String(_) => "String",
             Value::Vec(_) => "Vec",
-            Value::List(_) => "List",
+            Value::LinkedList(_) => "LinkedList",
             Value::Array(_) => "Array",
             Value::Object(_) => "Object",
             Value::Function { .. } => "Function",
@@ -222,7 +232,7 @@ impl Value {
             Value::F32(n) => *n != 0.0,
             Value::F64(n) => *n != 0.0,
             Value::String(s) => !s.is_empty(),
-            Value::List(l) => !l.is_empty(),
+            Value::LinkedList(l) => !l.is_empty(),
             Value::Vec(l) => !l.is_empty(),
             Value::Array(l) => !l.is_empty(),
             Value::None => false,
@@ -306,8 +316,18 @@ impl fmt::Display for Value {
             Value::Bool(b) => write!(f, "{}", b),
             Value::Char(c) => write!(f, "{}", c),
             Value::String(s) => write!(f, "{}", s),
-            Value::Vec(items) | Value::List(items) | Value::Array(items) => {
+            Value::Vec(items) | Value::Array(items) => {
                 write!(f, "[")?;
+                for (i, item) in items.iter().enumerate() {
+                    if i > 0 {
+                        write!(f, ", ")?;
+                    }
+                    write!(f, "{}", item)?;
+                }
+                write!(f, "]")
+            }
+            Value::LinkedList(items) => {
+                write!(f, "list[")?;
                 for (i, item) in items.iter().enumerate() {
                     if i > 0 {
                         write!(f, ", ")?;
@@ -446,6 +466,10 @@ impl Bytecode {
                 output.push(0x03);
                 Self::serialize_string(output, name);
             }
+            Instruction::DeclareVar(name) => {
+                output.push(0x05);
+                Self::serialize_string(output, name);
+            }
             Instruction::Pop => output.push(0x04),
             Instruction::Add => output.push(0x10),
             Instruction::Sub => output.push(0x11),
@@ -503,12 +527,16 @@ impl Bytecode {
                 output.push(0x65);
                 Self::serialize_string(output, name);
             }
-            Instruction::MakeList(count) => {
+            Instruction::MakeArray(count) => {
                 output.push(0x70);
                 output.extend_from_slice(&(*count as u32).to_le_bytes());
             }
             Instruction::MakeVec(count) => {
                 output.push(0x76);
+                output.extend_from_slice(&(*count as u32).to_le_bytes());
+            }
+            Instruction::MakeLinkedList(count) => {
+                output.push(0x77);
                 output.extend_from_slice(&(*count as u32).to_le_bytes());
             }
             Instruction::MakeObject(count) => {
@@ -535,6 +563,9 @@ impl Bytecode {
             Instruction::Cast(type_name) => {
                 output.push(0xA2);
                 Self::serialize_string(output, type_name);
+            }
+            Instruction::TypeOf => {
+                output.push(0xA4);
             }
             Instruction::MakeClosure {
                 func_name,
@@ -578,10 +609,17 @@ impl Bytecode {
                 output.push(0x07);
                 output.extend_from_slice(&(*c as u32).to_le_bytes());
             }
-            Value::Vec(items) | Value::List(items) | Value::Array(items) => {
+            Value::Vec(items) | Value::Array(items) => {
                 output.push(0x08);
                 output.extend_from_slice(&(items.len() as u32).to_le_bytes());
                 for item in items {
+                    Self::serialize_value(output, item);
+                }
+            }
+            Value::LinkedList(items) => {
+                output.push(0x09);
+                output.extend_from_slice(&(items.len() as u32).to_le_bytes());
+                for item in items.iter() {
                     Self::serialize_value(output, item);
                 }
             }
@@ -716,6 +754,11 @@ impl Bytecode {
                 Instruction::StoreVar(name)
             }
             0x04 => Instruction::Pop,
+            0x05 => {
+                let (name, new_pos) = Self::deserialize_string(data, pos)?;
+                pos = new_pos;
+                Instruction::DeclareVar(name)
+            }
             0x10 => Instruction::Add,
             0x11 => Instruction::Sub,
             0x12 => Instruction::Mul,
@@ -811,7 +854,7 @@ impl Bytecode {
                     u32::from_le_bytes([data[pos], data[pos + 1], data[pos + 2], data[pos + 3]])
                         as usize;
                 pos += 4;
-                Instruction::MakeList(count)
+                Instruction::MakeArray(count)
             }
             0x71 => {
                 if pos + 4 > data.len() {
@@ -845,6 +888,16 @@ impl Bytecode {
                 pos += 4;
                 Instruction::MakeVec(count)
             }
+            0x77 => {
+                if pos + 4 > data.len() {
+                    return Err("Unexpected end".to_string());
+                }
+                let count =
+                    u32::from_le_bytes([data[pos], data[pos + 1], data[pos + 2], data[pos + 3]])
+                        as usize;
+                pos += 4;
+                Instruction::MakeLinkedList(count)
+            }
             0x80 => Instruction::EnterScope,
             0x81 => Instruction::ExitScope,
             0x90 => Instruction::Print,
@@ -869,6 +922,7 @@ impl Bytecode {
                     param_count,
                 }
             }
+            0xA4 => Instruction::TypeOf,
             _ => return Err(format!("Unknown opcode: 0x{:02X}", opcode)),
         };
 
@@ -974,6 +1028,22 @@ impl Bytecode {
                     pos = new_pos;
                 }
                 Value::Vec(items)
+            }
+            0x09 => {
+                if pos + 4 > data.len() {
+                    return Err("Unexpected end".to_string());
+                }
+                let count =
+                    u32::from_le_bytes([data[pos], data[pos + 1], data[pos + 2], data[pos + 3]])
+                        as usize;
+                pos += 4;
+                let mut items = StdLinkedList::new();
+                for _ in 0..count {
+                    let (item, new_pos) = Self::deserialize_value(data, pos)?;
+                    items.push_back(item);
+                    pos = new_pos;
+                }
+                Value::LinkedList(items)
             }
             0x10 => {
                 let (name, new_pos) = Self::deserialize_string(data, pos)?;

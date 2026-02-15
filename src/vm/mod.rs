@@ -133,6 +133,19 @@ impl VM {
                 self.set_variable(name, value);
             }
 
+            Instruction::DeclareVar(name) => {
+                let value = self.pop()?;
+                // Always declare in the innermost scope (for let bindings)
+                // This prevents inner let from overwriting outer variables with same name
+                if let Some(scope) = self.scopes.last_mut() {
+                    if let Some(old_value) = scope.variables.insert(name.to_string(), value) {
+                        if let Value::Ref(heap_id) = old_value {
+                            let _ = self.heap.dec_ref(heap_id);
+                        }
+                    }
+                }
+            }
+
             Instruction::Pop => {
                 // Gracefully handle empty stack (e.g., after void function calls)
                 if let Some(val) = self.stack.pop() {
@@ -1011,7 +1024,7 @@ impl VM {
             }
 
             // Data structures
-            Instruction::MakeList(count) => {
+            Instruction::MakeArray(count) => {
                 let mut elements = Vec::new();
                 for _ in 0..*count {
                     elements.push(self.pop()?);
@@ -1027,6 +1040,49 @@ impl VM {
                 }
                 elements.reverse();
                 self.stack.push(Value::Vec(elements));
+            }
+
+            Instruction::MakeLinkedList(count) => {
+                let mut elements = Vec::new();
+                for _ in 0..*count {
+                    elements.push(self.pop()?);
+                }
+                elements.reverse();
+                let ll: std::collections::LinkedList<Value> = elements.into_iter().collect();
+                self.stack.push(Value::LinkedList(ll));
+            }
+
+            Instruction::TypeOf => {
+                let value = self.pop()?;
+                let type_name = match &value {
+                    Value::I8(_) => "I8",
+                    Value::I32(_) => "I32",
+                    Value::I64(_) => "I64",
+                    Value::Int(_) => "Int",
+                    Value::U8(_) => "U8",
+                    Value::U32(_) => "U32",
+                    Value::U64(_) => "U64",
+                    Value::F32(_) => "F32",
+                    Value::F64(_) => "F64",
+                    Value::Float(_) => "Float",
+                    Value::Bool(_) => "Bool",
+                    Value::Char(_) => "Char",
+                    Value::String(_) => "String",
+                    Value::Array(_) => "Array",
+                    Value::Vec(_) => "Vec",
+                    Value::LinkedList(_) => "LinkedList",
+                    Value::Object(_) => "Object",
+                    Value::None => "None",
+                    Value::Some(_) => "Some",
+                    Value::Ok(_) => "Ok",
+                    Value::Err(_) => "Err",
+                    Value::Function { .. } => "Function",
+                    Value::Ref(_) => "Ref",
+                    Value::Reference { .. } => "Reference",
+                    Value::Window(_) => "Window",
+                    Value::Closure { .. } => "Closure",
+                };
+                self.stack.push(Value::String(type_name.to_string()));
             }
 
             Instruction::MakeObject(count) => {

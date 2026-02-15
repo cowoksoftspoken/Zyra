@@ -1096,6 +1096,7 @@ impl SemanticAnalyzer {
                 return_type,
                 body,
                 span,
+                ..
             } => {
                 // Enter function scope
                 self.enter_scope();
@@ -1416,6 +1417,7 @@ impl SemanticAnalyzer {
                 name: _name,
                 fields,
                 span: _span,
+                ..
             } => {
                 // Register struct type in type system
                 // For now, just validate field types
@@ -1429,6 +1431,7 @@ impl SemanticAnalyzer {
                 name: _name,
                 variants,
                 span: _span,
+                ..
             } => {
                 // Register enum type in type system
                 // Validate variant types
@@ -2027,6 +2030,22 @@ impl SemanticAnalyzer {
                     let first_type = self.analyze_expression(&elements[0])?;
                     Ok(ZyraType::Vec(Box::new(first_type)))
                 }
+            }
+
+            Expression::LinkedListLiteral { elements, .. } => {
+                // LinkedList literal list[a, b, c] - doubly linked list
+                if elements.is_empty() {
+                    Ok(ZyraType::LinkedList(Box::new(ZyraType::Unknown)))
+                } else {
+                    let first_type = self.analyze_expression(&elements[0])?;
+                    Ok(ZyraType::LinkedList(Box::new(first_type)))
+                }
+            }
+
+            Expression::TypeOf { expr, .. } => {
+                // Analyze inner expression for validation, but typeof always returns String
+                let _ = self.analyze_expression(expr)?;
+                Ok(ZyraType::String)
             }
 
             Expression::Object { fields, .. } => {
@@ -2635,8 +2654,8 @@ impl SemanticAnalyzer {
 
     fn enter_scope(&mut self) {
         self.scope_depth += 1;
-        self.scope_stack.enter();
-        self.ownership.enter_scope();
+        let scope_id = self.scope_stack.enter();
+        self.ownership.enter_scope(scope_id);
         self.borrow_checker.enter_scope();
     }
 

@@ -36,16 +36,25 @@ impl Parser {
     fn parse_statement(&mut self) -> ZyraResult<Statement> {
         match self.peek().kind {
             TokenKind::Let => self.parse_let_statement(),
-            TokenKind::Func => self.parse_function(),
+            TokenKind::Func => self.parse_function(false),
             TokenKind::Import => self.parse_import(),
             TokenKind::Return => self.parse_return(),
             TokenKind::If => self.parse_if(),
             TokenKind::While => self.parse_while(),
             TokenKind::For => self.parse_for(),
-            TokenKind::Struct => self.parse_struct(),
-            TokenKind::Enum => self.parse_enum(),
+            TokenKind::Struct => self.parse_struct(false),
+            TokenKind::Enum => self.parse_enum(false),
             TokenKind::Impl => self.parse_impl(),
             TokenKind::Trait => self.parse_trait(),
+            TokenKind::Public => {
+                self.advance(); // Consume 'public'
+                match self.peek().kind {
+                    TokenKind::Func => self.parse_function(true),
+                    TokenKind::Struct => self.parse_struct(true),
+                    TokenKind::Enum => self.parse_enum(true),
+                    _ => Err(self.error("Expected 'func', 'struct', or 'enum' after 'public'")),
+                }
+            }
             TokenKind::LeftBrace => {
                 let block = self.parse_block()?;
                 Ok(Statement::Block(block))
@@ -101,7 +110,7 @@ impl Parser {
         })
     }
 
-    fn parse_function(&mut self) -> ZyraResult<Statement> {
+    fn parse_function(&mut self, is_public: bool) -> ZyraResult<Statement> {
         let start_span = self.advance().span; // Consume 'func'
 
         // Parse function name
@@ -165,6 +174,7 @@ impl Parser {
 
         Ok(Statement::Function {
             name,
+            is_public,
             lifetimes,
             params,
             return_type,
@@ -518,6 +528,7 @@ impl Parser {
                 | TokenKind::Import
                 | TokenKind::Return
                 | TokenKind::While
+                | TokenKind::Public
                 | TokenKind::For => {
                     statements.push(self.parse_statement()?);
                 }
@@ -1035,6 +1046,22 @@ impl Parser {
             TokenKind::Char(value) => Ok(Expression::Char { value, span }),
             TokenKind::String(value) => Ok(Expression::String { value, span }),
 
+            // typeof(expr) — type introspection
+            TokenKind::TypeOf => {
+                self.expect(&TokenKind::LeftParen, "Expected '(' after 'typeof'")?;
+                let inner = self.parse_expression()?;
+                self.expect(
+                    &TokenKind::RightParen,
+                    "Expected ')' after typeof expression",
+                )?;
+                let end_span = self.previous().span;
+                let span = Span::new(span.start, end_span.end, span.line, span.column);
+                Ok(Expression::TypeOf {
+                    expr: Box::new(inner),
+                    span,
+                })
+            }
+
             // Closure: |params| body
             TokenKind::Pipe => self.parse_closure_body(span, CaptureMode::Borrow),
 
@@ -1125,8 +1152,30 @@ impl Parser {
                     let end_span = self.previous().span;
                     let span = Span::new(span.start, end_span.end, span.line, span.column);
 
-                    // Return as VecLiteral (we'll add this to AST, or use a marker)
                     return Ok(Expression::VecLiteral { elements, span });
+                }
+
+                // Check for list literal: list[1, 2, 3]
+                if name == "list" && self.check(&TokenKind::LeftBracket) {
+                    self.advance(); // Consume [
+                    let mut elements = Vec::new();
+
+                    if !self.check(&TokenKind::RightBracket) {
+                        loop {
+                            elements.push(self.parse_expression()?);
+                            if !self.check(&TokenKind::Comma) {
+                                break;
+                            }
+                            self.advance();
+                        }
+                    }
+
+                    self.expect(&TokenKind::RightBracket, "Expected ']' after list elements")?;
+
+                    let end_span = self.previous().span;
+                    let span = Span::new(span.start, end_span.end, span.line, span.column);
+
+                    return Ok(Expression::LinkedListLiteral { elements, span });
                 }
 
                 // Check for qualified path (module::function or module::StructName)
@@ -1707,12 +1756,12 @@ impl Parser {
                 self.advance();
                 Type::Object
             }
-            TokenKind::TypeList => {
+            TokenKind::TypeLinkedList => {
                 self.advance();
-                self.expect(&TokenKind::Less, "Expected '<' after 'List'")?;
+                self.expect(&TokenKind::Less, "Expected '<' after 'LinkedList'")?;
                 let inner = self.parse_type()?;
-                self.expect(&TokenKind::Greater, "Expected '>' after list type")?;
-                Type::List(Box::new(inner))
+                self.expect(&TokenKind::Greater, "Expected '>' after LinkedList type")?;
+                Type::LinkedList(Box::new(inner))
             }
             TokenKind::Identifier(ref name) => {
                 let name = name.clone();
@@ -1972,7 +2021,7 @@ impl Parser {
 
     // ===== Struct Parsing =====
     // struct Name { field1: Type1, field2: Type2 }
-    fn parse_struct(&mut self) -> ZyraResult<Statement> {
+    fn parse_struct(&mut self, is_public: bool) -> ZyraResult<Statement> {
         let start_span = self.advance().span; // Consume 'struct'
 
         let name = self.expect_identifier("Expected struct name")?;
@@ -2008,6 +2057,7 @@ impl Parser {
 
         Ok(Statement::Struct {
             name,
+            is_public,
             fields,
             span: start_span,
         })
@@ -2015,7 +2065,7 @@ impl Parser {
 
     // ===== Enum Parsing =====
     // enum Name { Variant1, Variant2(Type), Variant3 }
-    fn parse_enum(&mut self) -> ZyraResult<Statement> {
+    fn parse_enum(&mut self, is_public: bool) -> ZyraResult<Statement> {
         let start_span = self.advance().span; // Consume 'enum'
 
         let name = self.expect_identifier("Expected enum name")?;
@@ -2068,6 +2118,7 @@ impl Parser {
 
         Ok(Statement::Enum {
             name,
+            is_public,
             variants,
             span: start_span,
         })
@@ -2097,7 +2148,7 @@ impl Parser {
         while !self.check(&TokenKind::RightBrace) && !self.is_at_end() {
             // Only functions are allowed in impl blocks
             if self.check(&TokenKind::Func) {
-                let method = self.parse_function()?;
+                let method = self.parse_function(false)?;
                 methods.push(Box::new(method));
             } else {
                 return Err(self.error("Only functions are allowed in impl blocks"));

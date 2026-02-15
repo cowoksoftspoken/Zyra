@@ -1,0 +1,14 @@
+[project]
+name = "scope_collision"
+version = "0.1.0"
+edition = "2025"
+zyra = ">=1.0.0"
+description = "Scope collision regression test"
+authors = "-"
+license = ["MIT"]
+
+[dependencies]
+
+[build]
+main = "main.zr"
+output = "./"
